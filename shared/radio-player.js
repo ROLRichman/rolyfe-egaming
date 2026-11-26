@@ -831,4 +831,38 @@
   });
   syncQuickPauseButton();
   syncSeekControls();
+
+// Connect-only station handoff. Never accept stream URLs from a peer.
+if (window.parent !== window && new URLSearchParams(location.search).get("embed")==="connect" && location.pathname.startsWith("/rolyfe-just-listening/")) {
+  let pendingConnectStation=null;
+  const validStationId=x=>typeof x==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x);
+  const shareBox=document.createElement("button");shareBox.type="button";shareBox.className="rol-radio-btn";shareBox.style.cssText="display:none;width:100%;margin:8px 0";panel.prepend(shareBox);
+  const tell=m=>window.parent.postMessage(m,location.origin);
+  window.addEventListener("message",e=>{
+    if(e.source!==window.parent||e.origin!==location.origin||!e.data||typeof e.data!=="object")return;
+    const m=e.data;
+    if(m.kind==="connect-radio-current"){
+      const s=prefs.lastStation;
+      if(!audio.paused&&validStationId(s?.stationuuid))tell({kind:"connect-radio-current-result",uuid:s.stationuuid,name:String(s.name||"Live station").slice(0,100)});
+      else tell({kind:"connect-radio-current-result",uuid:"",name:"Start a station in the radio player first."});
+    }else if(m.kind==="connect-radio-suggestion"&&validStationId(m.uuid)){
+      pendingConnectStation={uuid:m.uuid,name:String(m.name||"Shared station").slice(0,100)};
+      shareBox.textContent="Tune to "+pendingConnectStation.name;shareBox.style.display="block";
+      if(!panel.classList.contains("open"))$("rolRadioLauncher").click();
+      tell({kind:"connect-radio-suggestion-ready"});
+    }
+  });
+  shareBox.onclick=async()=>{
+    const s=pendingConnectStation;if(!s)return;shareBox.disabled=true;
+    try{
+      const resolved=await request({action:"url",uuid:s.uuid});
+      if(!resolved?.url||!/^https:\/\//i.test(resolved.url))throw new Error("No secure stream returned");
+      await playStationRecord({stationuuid:s.uuid,name:s.name,url_resolved:resolved.url});
+      if(audio.paused){setStatus("Tap Play to resume the shared station if your browser requires it.");}
+      pendingConnectStation=null;shareBox.style.display="none";
+    }catch(e){setStatus("Shared station unavailable: "+e.message);}
+    finally{shareBox.disabled=false;}
+  };
+  tell({kind:"connect-radio-bridge-ready"});
+}
 })();
