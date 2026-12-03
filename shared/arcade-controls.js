@@ -43,7 +43,7 @@ function gameSurface(){return document.querySelector("#poolTable")||document.que
 if(!gameSurface())size.hidden=true;
 function applyHeight(value,save,notify=true){const target=gameSurface();if(!target)return;const landscape=!!(window.matchMedia&&window.matchMedia("(orientation:landscape) and (max-height:620px)").matches);if(target.id==="poolTable"){const parent=target.parentElement;const parentWidth=parent?parent.clientWidth:Infinity;target.style.width=Math.min(parentWidth,landscape?parentWidth:value*2)+"px";target.style.height="auto";heightValue.textContent=landscape?"FULL WIDTH":value+" px";}else{const appliedHeight=landscape?Math.max(value,Math.round(window.innerHeight*.78)):value;target.style.height=appliedHeight+"px";heightValue.textContent=landscape?appliedHeight+" px · LANDSCAPE FIT":value+" px";}if(save){try{localStorage.setItem("rolyfe_arcade_height_"+location.pathname,String(value))}catch(e){}}if(notify)window.dispatchEvent(new Event("resize"))}
 try{const saved=Number(localStorage.getItem("rolyfe_arcade_height_"+location.pathname)||0);if(saved>=300&&saved<=820){heightInput.value=String(saved);applyHeight(saved,false)}else{const target=gameSurface();const initial=target?Math.round(target.getBoundingClientRect().height):520;heightInput.value=String(Math.max(300,Math.min(820,initial)));heightValue.textContent=heightInput.value+" px"}}catch(e){heightValue.textContent=heightInput.value+" px"}
-window.addEventListener("resize",()=>applyHeight(Number(heightInput.value),false,false),{passive:true});
+window.addEventListener("resize",()=>{if(document.fullscreenElement||document.body.classList.contains("table-lock"))return;try{const saved=Number(localStorage.getItem("rolyfe_arcade_height_"+location.pathname)||0);if(saved>=300&&saved<=820){const target=gameSurface(),before=target?.style.height+"|"+target?.style.width;applyHeight(saved,false,false);const after=target?.style.height+"|"+target?.style.width;if(before!==after)requestAnimationFrame(()=>window.dispatchEvent(new Event("resize")))}}catch(e){}},{passive:true});
 heightInput.addEventListener("input",()=>applyHeight(Number(heightInput.value),true));
 const speedKey="rolyfe_arcade_speed_"+location.pathname;
 try{const savedSpeed=Number(localStorage.getItem(speedKey)||1);if(savedSpeed>=.5&&savedSpeed<=1.8)speedInput.value=String(savedSpeed)}catch(e){}
@@ -58,7 +58,7 @@ window.ROLYFE_ARCADE_PROFILE={
  getTrophies(){return readTrophies()},
  savePoint(game,data){try{const all=JSON.parse(localStorage.getItem(saveKey)||"{}");all[game]=data;localStorage.setItem(saveKey,JSON.stringify(all));return true}catch(e){return false}},
  loadPoint(game){try{return (JSON.parse(localStorage.getItem(saveKey)||"{}"))[game]||null}catch(e){return null}},
- getSpeed(){try{return Number(localStorage.getItem("rolyfe_arcade_speed_"+location.pathname)||1)||1}catch(e){return 1}}
+ getSpeed(){try{const n=Number(localStorage.getItem("rolyfe_arcade_speed_"+location.pathname)||1);return Number.isFinite(n)?Math.max(.5,Math.min(1.8,n)):1}catch(e){return 1}}
 };
 function updateHint(){
  const source=document.querySelector("#guideTip,#atlasTip,#aiStatus,.guide,.aihint");
