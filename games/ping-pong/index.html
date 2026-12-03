@@ -34,7 +34,7 @@
 "use strict";
 const canvas=document.getElementById("table"),ctx=canvas.getContext("2d"),$=id=>document.getElementById(id);
 let w=0,h=0,dpr=1,raf=0,last=0,active=false,paused=false,over=false,sound=false,audio=null;
-let playerScore=0,opponentScore=0,mode="ai",level=2,playerSide="left",p1=0,p2=0,ball={x:0,y:0,vx:0,vy:0,r:7},paddleH=76,paddleW=11,paddleX=24,opponentX=0,serveWait=0,keys={},dragSide=null,touchUp=false,touchDown=false;
+let playerScore=0,opponentScore=0,mode="ai",level=2,playerSide="left",p1=0,p2=0,ball={x:0,y:0,vx:0,vy:0,r:7},paddleH=76,paddleW=11,paddleX=24,opponentX=0,serveWait=0,keys={},dragSide=null,pointers=new Map(),touchUp=false,touchDown=false;
 const winAt=7;
 function clamp(v,min,max){return Math.max(min,Math.min(max,v))}
 function leftY(){return playerSide==="left"?p1:p2}
@@ -46,7 +46,7 @@ function sync(){ $("playerScore").textContent=playerScore;$("opponentScore").tex
 function resetBall(direction){ball={x:w/2,y:h/2,vx:(direction||1)*Math.max(210,w*.44),vy:(Math.random()-.5)*Math.max(150,h*.35),r:7};serveWait=.55}
 function reset(){playerScore=0;opponentScore=0;mode=$("mode").value;level=Number($("level").value);playerSide=$("playerSide").value;active=false;paused=false;over=false;p1=h/2;p2=h/2;resetBall(Math.random()>.5?1:-1);sync();setOverlay(true,"Ready for the rally?","Move your paddle to meet the ball. In mobile mode, drag up and down on the table. First to seven points wins.","START MATCH");$("pauseBtn").textContent="Ⅱ Pause"}
 function start(){if(over)reset();mode=$("mode").value;level=Number($("level").value);active=true;paused=false;over=false;setOverlay(false,"","","START MATCH");last=performance.now();sync();cancelAnimationFrame(raf);raf=requestAnimationFrame(loop)}
-function pause(){if(!active||over)return;paused=!paused;$("pauseBtn").textContent=paused?"▶ Resume":"Ⅱ Pause";sync();if(!paused){last=performance.now();raf=requestAnimationFrame(loop)}}
+function pause(){if(!active||over)return;paused=!paused;cancelAnimationFrame(raf);pointers.clear();keys={};touchUp=touchDown=false;$("pauseBtn").textContent=paused?"▶ Resume":"Ⅱ Pause";sync();if(!paused){last=performance.now();raf=requestAnimationFrame(loop)}}
 function matchPoint(){active=false;over=true;if(playerScore>=winAt){window.ROLYFE_ARCADE_PROFILE?.award("Ace");if(level>=3)window.ROLYFE_ARCADE_PROFILE?.award("7Figures")}sync();const won=playerScore>=winAt;$("atlasTip").textContent=won?"Strong rally control. Try increasing the AI level next match.":"Reset your paddle position and return the ball earlier. A deeper rally is the next target.";setOverlay(true,won?"You win the match!":"Atlas takes the match",playerScore+" – "+opponentScore+". "+(won?"Great table control.":"Run it back and adjust your timing."),"PLAY AGAIN");beep(won?850:170,.3)}
 function scorePoint(forPlayer){if(forPlayer)playerScore++;else opponentScore++;sync();beep(forPlayer?760:250,.12);if(playerScore>=winAt||opponentScore>=winAt){matchPoint();return}resetBall(forPlayer?(playerSide==="left"?1:-1):(playerSide==="left"?-1:1))}
 function setPaddle(which,y){if(which===1)p1=clamp(y,paddleH/2,h-paddleH/2);else p2=clamp(y,paddleH/2,h-paddleH/2)}
@@ -73,20 +73,20 @@ function draw(){if(!w||!h)return;ctx.clearRect(0,0,w,h);const g=ctx.createLinear
  ctx.save();ctx.shadowColor="#b8f5ff";ctx.shadowBlur=18;ctx.fillStyle="#e9fdff";ctx.beginPath();ctx.arc(ball.x,ball.y,ball.r,0,Math.PI*2);ctx.fill();ctx.restore();
  ctx.fillStyle="#9cb9d1";ctx.font="10px system-ui";ctx.fillText(leftIsPlayer?"P1":(mode==="ai"?"ATLAS":"P2"),paddleX+8,17);ctx.fillText(!leftIsPlayer?"P1":(mode==="ai"?"ATLAS":"P2"),opponentX-42,17)}
 function loop(now){if(!active||paused||over)return;const dt=Math.min(.03,(now-last)/1000||0);last=now;update(dt*(window.ROLYFE_ARCADE_PROFILE?.getSpeed?.()||1));draw();if(active&&!paused&&!over)raf=requestAnimationFrame(loop)}
-canvas.addEventListener("pointerdown",e=>{if(!active||paused||over)return;e.preventDefault();canvas.setPointerCapture(e.pointerId);const r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;const physicalSide=x<w/2?"left":"right";if(mode==="two"){dragSide=physicalSide===playerSide?1:2}else{dragSide=1}setPaddle(dragSide,y)});
-canvas.addEventListener("pointermove",e=>{if(dragSide==null||!active||paused||over)return;e.preventDefault();const r=canvas.getBoundingClientRect();setPaddle(dragSide,e.clientY-r.top)});
-["pointerup","pointercancel","lostpointercapture"].forEach(evt=>canvas.addEventListener(evt,()=>dragSide=null));
+canvas.addEventListener("pointerdown",e=>{if(!active||paused||over)return;e.preventDefault();canvas.setPointerCapture(e.pointerId);const r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;const physicalSide=x<w/2?"left":"right";if(mode==="two"){dragSide=physicalSide===playerSide?1:2}else{dragSide=1}pointers.set(e.pointerId,dragSide);setPaddle(dragSide,y)});
+canvas.addEventListener("pointermove",e=>{if(!pointers.has(e.pointerId)||!active||paused||over)return;e.preventDefault();const r=canvas.getBoundingClientRect();setPaddle(pointers.get(e.pointerId),e.clientY-r.top)});
+["pointerup","pointercancel","lostpointercapture"].forEach(evt=>canvas.addEventListener(evt,e=>pointers.delete(e.pointerId)));
 window.addEventListener("keydown",e=>{if(["ArrowUp","ArrowDown"," "].includes(e.key))e.preventDefault();keys[e.key]=true;if(e.key.toLowerCase()==="p")pause()});
 window.addEventListener("keyup",e=>{keys[e.key]=false});
-["paddleUp","paddleDown"].forEach(id=>{const b=$(id),up=id==="paddleUp";b.addEventListener("pointerdown",e=>{e.preventDefault();b.setPointerCapture(e.pointerId);if(up)touchUp=true;else touchDown=true});["pointerup","pointercancel","lostpointercapture"].forEach(ev=>b.addEventListener(ev,()=>{if(up)touchUp=false;else touchDown=false}))});
+["paddleUp","paddleDown"].forEach(id=>{const b=$(id),up=id==="paddleUp";if(!b)return;b.addEventListener("pointerdown",e=>{e.preventDefault();b.setPointerCapture(e.pointerId);if(up)touchUp=true;else touchDown=true});["pointerup","pointercancel","lostpointercapture"].forEach(ev=>b.addEventListener(ev,()=>{if(up)touchUp=false;else touchDown=false}))});
 $("startBtn").addEventListener("click",start);$("restartBtn").addEventListener("click",()=>{reset();start()});$("pauseBtn").addEventListener("click",pause);$("soundBtn").addEventListener("click",()=>{sound=!sound;$("soundBtn").textContent=sound?"🔊 Sound on":"🔇 Sound off";beep()});
 $("mode").addEventListener("change",()=>{mode=$("mode").value;sync();reset()});$("level").addEventListener("change",()=>{level=Number($("level").value)});$("playerSide").addEventListener("change",()=>reset());
-window.addEventListener("resize",resize);document.addEventListener("visibilitychange",()=>{if(document.hidden&&active&&!paused)pause()});
+window.addEventListener("blur",()=>{keys={};pointers.clear();touchUp=touchDown=false;if(active&&!paused)pause()});window.addEventListener("resize",resize);document.addEventListener("visibilitychange",()=>{if(document.hidden&&active&&!paused)pause()});
 resize();reset();
 })();
 </script>
 <script src="../../shared/arcade-controls.js"></script>
-<script src="../../shared/radio-player.js"></script>
-<script src="https://rolrichman.github.io/rolyfe-personal-trading-desk/shared/rolyfe-global-tools.js?v=20261115-5" defer></script>
+
+
 </body>
 </html>
